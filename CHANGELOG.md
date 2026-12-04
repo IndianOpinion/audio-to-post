@@ -6,6 +6,15 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- A draft call that fails inside llm-json-php now records the tokens its
+  failed attempts used (malformed, truncated or schema-breaking replies
+  are still billed), in the run's usage, the daily caps and spend-meter
+  (status `error_billed`). A site caller can report the same by setting
+  `billedTokensIn` and `billedTokensOut` on the `ProviderException` it
+  throws. Failures with no reported usage record nothing, as before (#6).
+
 ## [0.1.0] - 2026-11-19
 
 ### Added

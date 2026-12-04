@@ -230,7 +230,9 @@ Tune words per minute and the tokens-per-word ratio for your languages.
 
 **Can I bring my own model client?** Yes: return a callable from
 `audiopost_llm_caller`. The plugin still checks the schema, the quotes,
-the caps and the kill switch.
+the caps and the kill switch. If a failed call still cost tokens, throw
+`IndianOpinion\AudioToPost\ProviderException` with the named arguments
+`billedTokensIn` and `billedTokensOut`, and the plugin records them.
 
 ## Contributing
 

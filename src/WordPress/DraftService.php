@@ -311,7 +311,14 @@ final class DraftService
                 $out = $caller->call($request, $context);
             } catch (ProviderException $e) {
                 // The call was attempted: record it for spend-meter, drop the hold.
-                SpendMeter::record($reservation, ['kind' => 'draft', 'provider' => $caller->id(), 'model' => $model, 'status' => 'error_unbilled', 'http_status' => $e->httpStatus(), 'attempt' => $attempt, 'error_code' => $e->errorCode(), 'run_id' => $run->id]);
+                // Tokens the provider reported for the failed attempts are billed.
+                $tin = max(0, (int) $e->billedTokensIn());
+                $tout = max(0, (int) $e->billedTokensOut());
+                $billed = $tin + $tout > 0;
+                if ($billed) {
+                    $this->p->runner()->recordUsage($run->id, 'draft', $caller->id() . ($model !== '' ? ':' . $model : ''), $mode . '.' . $pass, 0, $tin, $tout, $this->tokenMoney($model, $tin, $tout), $e->httpStatus(), $attempt);
+                }
+                SpendMeter::record($reservation, ['kind' => 'draft', 'provider' => $caller->id(), 'model' => $model, 'status' => $billed ? 'error_billed' : 'error_unbilled', 'http_status' => $e->httpStatus(), 'input_tokens' => $tin, 'output_tokens' => $tout, 'attempt' => $attempt, 'error_code' => $e->errorCode(), 'run_id' => $run->id]);
                 $this->p->guard()->settle($run->id);
                 $repo->log($run->id, sprintf('%s %s call failed: %s', $mode, $pass, Settings::redact($e->getMessage())));
                 if ($e->retryable() && $attempt < $max && $caller instanceof CallableCaller) {
