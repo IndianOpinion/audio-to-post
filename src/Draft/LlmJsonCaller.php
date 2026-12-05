@@ -152,7 +152,9 @@ final class LlmJsonCaller implements LlmCaller
                 throw new ProviderException(ProviderException::AUTH, $this->redact($e->getMessage()), false, $last->status(), null, null, $e);
             }
             if ($e->allRefused() || $last instanceof RefusalException || $last instanceof ContentFilterException) {
-                throw new ProviderException(ProviderException::REFUSED, $this->redact($e->getMessage()), false, null, null, null, $e);
+                // A refused reply can still be billed: carry its tokens.
+                [$tin, $tout] = self::spent($e);
+                throw new ProviderException(ProviderException::REFUSED, $this->redact($e->getMessage()), false, null, null, null, $e, $tin, $tout);
             }
             throw $e;
         }
