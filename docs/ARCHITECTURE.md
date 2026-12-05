@@ -182,7 +182,13 @@ WordPress layer (`src/WordPress/`):
   exactly true; any other non-array result is a deny. Every attempt that
   reached the provider is recorded once with one call array
   (`spend_meter_record`, status `ok`, `error_billed` or
-  `error_unbilled`, with the reservation id). `spend_meter_release` gets
+  `error_unbilled`, with the reservation id). A failed model call is
+  `error_billed`, with its tokens in the plugin's own usage too, when
+  llm-json-php reports usage on the failed attempts (summed from
+  `ChainExhaustedException::attempts()`) or a site caller sets
+  `billedTokensIn` and `billedTokensOut` on the `ProviderException` it
+  throws. A failure with no reported usage stays `error_unbilled` and
+  records no tokens; nothing is estimated. `spend_meter_release` gets
   the reservation id alone and is used only when no call was made
   (cancel, missing copy).
 - **gen-queue contract (checked against gen-queue 0.1.0).** On

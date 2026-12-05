@@ -101,6 +101,69 @@ final class DraftTest extends WpTestCase
         self::assertSame(RunState::TRANSCRIPT_READY, $run->state);
         self::assertNotNull($run->errorCode);
         self::assertNotNull($this->p->repo()->transcript($run->id));
+        self::assertCount(1, $this->p->repo()->usage($run->id), 'a refused call with no usage adds no draft row');
+    }
+
+    /** Issue 6: tokens spent on attempts that failed inside llm-json-php are recorded. */
+    public function testFailedLibraryCallRecordsItsTokens(): void
+    {
+        for ($i = 0; $i < 10; $i++) {
+            $this->llm->push(MockTransport::completion('{"title": "truncated', 'stop', ['prompt_tokens' => 120, 'completion_tokens' => 30]));
+        }
+        $run = $this->transcribed('article');
+        self::assertSame(RunState::TRANSCRIPT_READY, $run->state);
+        $n = count($this->llm->requests());
+        self::assertGreaterThan(1, $n, 'the library retried the malformed reply');
+        $usage = $this->p->repo()->usage($run->id);
+        self::assertCount(2, $usage, 'one draft row for the failed call');
+        self::assertSame('draft', $usage[1]['kind']);
+        self::assertSame(120 * $n, $usage[1]['tokens_in'], 'every failed attempt is summed');
+        self::assertSame(30 * $n, $usage[1]['tokens_out']);
+    }
+
+    /** Issue 6: failed attempts whose provider gave no usage add nothing; known counts still add up. */
+    public function testFailedLibraryCallWithoutUsageRecordsNothing(): void
+    {
+        for ($i = 0; $i < 10; $i++) {
+            $this->llm->push(MockTransport::completion('{"title": "truncated', 'stop', null));
+        }
+        $run = $this->transcribed('article');
+        self::assertSame(RunState::TRANSCRIPT_READY, $run->state);
+        self::assertCount(1, $this->p->repo()->usage($run->id));
+    }
+
+    /** Issue 6: spend-meter sees the failed call as billed, with its tokens. */
+    #[\PHPUnit\Framework\Attributes\RunInSeparateProcess]
+    #[\PHPUnit\Framework\Attributes\PreserveGlobalState(false)]
+    public function testFailedLibraryCallIsBilledInSpendMeter(): void
+    {
+        define('SPEND_METER_API', 1);
+        for ($i = 0; $i < 10; $i++) {
+            $this->llm->push(MockTransport::completion('{"title": "truncated', 'stop', ['prompt_tokens' => 120, 'completion_tokens' => 30]));
+        }
+        $run = $this->transcribed('article');
+        self::assertSame(RunState::TRANSCRIPT_READY, $run->state);
+        $n = count($this->llm->requests());
+        $drafts = array_values(array_filter(array_map(static fn (array $a): array => $a[0], \WPStub::fired('spend_meter_record')), static fn (array $r): bool => $r['purpose'] === 'audio-to-post.draft'));
+        self::assertCount(1, $drafts);
+        self::assertSame('error_billed', $drafts[0]['status']);
+        self::assertSame(120 * $n, $drafts[0]['input_tokens']);
+        self::assertSame(30 * $n, $drafts[0]['output_tokens']);
+    }
+
+    /** Issue 6: a site caller can report the tokens of a failed call on the exception. */
+    public function testSiteCallerFailureCanReportTokens(): void
+    {
+        $caller = static function (): array {
+            throw new ProviderException(ProviderException::BAD_RESPONSE, 'gave up', billedTokensIn: 40, billedTokensOut: 9);
+        };
+        add_filter('audiopost_llm_caller', static fn () => $caller, 10, 2);
+        $run = $this->transcribed('article');
+        self::assertSame(RunState::TRANSCRIPT_READY, $run->state);
+        $usage = $this->p->repo()->usage($run->id);
+        self::assertCount(2, $usage);
+        self::assertSame(40, $usage[1]['tokens_in']);
+        self::assertSame(9, $usage[1]['tokens_out']);
     }
 
     /** T65, T68 and T70: another draft is a new post; renames reach future drafts only; deleting a run keeps drafts. */
