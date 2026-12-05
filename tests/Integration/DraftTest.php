@@ -13,6 +13,7 @@ use IndianOpinion\AudioToPost\Tests\Support\AudioFixtures;
 use IndianOpinion\AudioToPost\Tests\Support\WpTestCase;
 use IndianOpinion\AudioToPost\WordPress\Settings;
 use IndianOpinion\LlmJson\Testing\MockTransport;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 final class DraftTest extends WpTestCase
 {
@@ -213,5 +214,42 @@ final class DraftTest extends WpTestCase
         $hay = json_encode([$this->p->repo()->logs($run->id), $run->errorMessage, audiopost_export_transcript($run->id, 'json'), $this->p->repo()->meta($run->id, 'usage')]);
         self::assertStringNotContainsString($key, (string) $hay);
         self::assertStringContainsString('[redacted]', (string) $hay);
+    }
+
+    /** @return array<string, array{0: int}> */
+    public static function rejectedKeyStatuses(): array
+    {
+        return ['401' => [401], '403' => [403]];
+    }
+
+    /** A key the provider rejects is an authentication error: the operator is told to check the key. */
+    #[DataProvider('rejectedKeyStatuses')]
+    public function testRejectedKeyIsAnAuthenticationError(int $status): void
+    {
+        $this->llm->push(MockTransport::status($status, '{"error":{"message":"bad key"}}'));
+        $run = $this->transcribed('article');
+        self::assertSame(RunState::TRANSCRIPT_READY, $run->state);
+        self::assertSame(ProviderException::AUTH, $run->errorCode);
+        self::assertCount(1, $this->llm->requests(), 'a rejected key is not retried');
+        $notice = get_option('audiopost_notice_provider');
+        self::assertIsArray($notice);
+        self::assertSame(ProviderException::AUTH, $notice['code']);
+    }
+
+    /** A model that refuses is reported as a refusal, not as a transient failure. */
+    public function testRefusalIsReportedAsARefusal(): void
+    {
+        $this->llm->push(MockTransport::json(['id' => 'r1', 'model' => 'm', 'choices' => [['index' => 0, 'finish_reason' => 'stop', 'message' => ['role' => 'assistant', 'content' => null, 'refusal' => 'I cannot help with that.']]]]));
+        $run = $this->transcribed('article');
+        self::assertSame(RunState::TRANSCRIPT_READY, $run->state);
+        self::assertSame(ProviderException::REFUSED, $run->errorCode);
+    }
+
+    /** A server error stays transient. */
+    public function testServerErrorStaysTransient(): void
+    {
+        $this->llm->push(MockTransport::status(500, 'oops'), MockTransport::status(500, 'oops'), MockTransport::status(500, 'oops'));
+        $run = $this->transcribed('article');
+        self::assertSame(ProviderException::TRANSIENT, $run->errorCode);
     }
 }
