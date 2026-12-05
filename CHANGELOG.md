@@ -8,6 +8,12 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A draft model key the provider rejects (HTTP 401, or 403 without a
+  billing reason) is now reported as `provider_auth`, with the "check the
+  key" notice, instead of `provider_transient`. llm-json-php 0.1 wraps
+  every failure in `ChainExhaustedException`, so the authentication arm
+  was never reached. A model refusal is now `provider_refused` for the
+  same reason.
 - A draft call that fails inside llm-json-php now records the tokens its
   failed attempts used (malformed, truncated or schema-breaking replies
   are still billed), in the run's usage, the daily caps and spend-meter

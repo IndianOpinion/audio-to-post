@@ -16,6 +16,7 @@ use IndianOpinion\LlmJson\Exception\LlmJsonException;
 use IndianOpinion\LlmJson\Exception\RefusalException;
 use IndianOpinion\LlmJson\Provider;
 use IndianOpinion\LlmJson\Request;
+use IndianOpinion\LlmJson\Result;
 use IndianOpinion\LlmJson\Route;
 use IndianOpinion\LlmJson\Schema;
 use IndianOpinion\LlmJson\Transport\Transport;
@@ -84,7 +85,7 @@ final class LlmJsonCaller implements LlmCaller
                 ->withInput($request['input'])
                 ->withTokenCap(max(16, $request['max_output_tokens']))
                 ->withDeadline((float) max(30, $this->config['timeout']));
-            $result = $client->complete($req);
+            $result = $this->complete($client, $req);
         } catch (AuthenticationException $e) {
             throw new ProviderException(ProviderException::AUTH, $this->redact($e->getMessage()), false, 401, null, null, $e);
         } catch (CreditExhaustedException $e) {
@@ -128,5 +129,34 @@ final class LlmJsonCaller implements LlmCaller
     private function redact(string $m): string
     {
         return $this->config['key'] === '' ? $m : str_replace($this->config['key'], '[redacted]', $m);
+    }
+
+    /**
+     * llm-json-php 0.1 reports every failed call as a ChainExhaustedException
+     * and keeps the attempt's own error as lastError(): a rejected key is
+     * an AuthenticationException there, never thrown by itself. Classify
+     * those here, so a bad key is reported as provider_auth (the operator
+     * is told to check the key) and a refusal as provider_refused, not as
+     * a transient failure.
+     */
+    private function complete(Client $client, Request $req): Result
+    {
+        try {
+            return $client->complete($req);
+        } catch (ChainExhaustedException $e) {
+            if ($e instanceof CreditExhaustedException) {
+                throw $e;
+            }
+            $last = $e->lastError();
+            if ($last instanceof AuthenticationException) {
+                throw new ProviderException(ProviderException::AUTH, $this->redact($e->getMessage()), false, $last->status(), null, null, $e);
+            }
+            if ($e->allRefused() || $last instanceof RefusalException || $last instanceof ContentFilterException) {
+                // A refused reply can still be billed: carry its tokens.
+                [$tin, $tout] = self::spent($e);
+                throw new ProviderException(ProviderException::REFUSED, $this->redact($e->getMessage()), false, null, null, null, $e, $tin, $tout);
+            }
+            throw $e;
+        }
     }
 }
