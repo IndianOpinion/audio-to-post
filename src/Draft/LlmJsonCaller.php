@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace IndianOpinion\AudioToPost\Draft;
 
 use IndianOpinion\AudioToPost\ProviderException;
+use IndianOpinion\LlmJson\Attempt;
 use IndianOpinion\LlmJson\Chain;
 use IndianOpinion\LlmJson\Client;
 use IndianOpinion\LlmJson\Exception\AuthenticationException;
+use IndianOpinion\LlmJson\Exception\ChainExhaustedException;
 use IndianOpinion\LlmJson\Exception\ContentFilterException;
 use IndianOpinion\LlmJson\Exception\CreditExhaustedException;
 use IndianOpinion\LlmJson\Exception\LlmJsonException;
@@ -18,6 +20,7 @@ use IndianOpinion\LlmJson\Route;
 use IndianOpinion\LlmJson\Schema;
 use IndianOpinion\LlmJson\Transport\Transport;
 use IndianOpinion\LlmJson\Transport\WordPressTransport;
+use IndianOpinion\LlmJson\Usage;
 
 /**
  * The default caller (case 84): indianopinion/llm-json-php, which
@@ -85,11 +88,13 @@ final class LlmJsonCaller implements LlmCaller
         } catch (AuthenticationException $e) {
             throw new ProviderException(ProviderException::AUTH, $this->redact($e->getMessage()), false, 401, null, null, $e);
         } catch (CreditExhaustedException $e) {
-            throw new ProviderException(ProviderException::ACCOUNT, $this->redact($e->getMessage()), false, 402, null, null, $e);
+            [$tin, $tout] = self::spent($e);
+            throw new ProviderException(ProviderException::ACCOUNT, $this->redact($e->getMessage()), false, 402, null, null, $e, $tin, $tout);
         } catch (RefusalException | ContentFilterException $e) {
             throw new ProviderException(ProviderException::REFUSED, $this->redact($e->getMessage()), false, null, null, null, $e);
         } catch (LlmJsonException $e) {
-            throw new ProviderException(ProviderException::TRANSIENT, $this->redact($e->getMessage()), false, null, null, null, $e);
+            [$tin, $tout] = self::spent($e);
+            throw new ProviderException(ProviderException::TRANSIENT, $this->redact($e->getMessage()), false, null, null, null, $e, $tin, $tout);
         }
         $usage = $result->totalUsage();
         /** @var array<string, mixed> $data */
@@ -101,6 +106,23 @@ final class LlmJsonCaller implements LlmCaller
             'tokens_out' => (int) ($usage->completionTokens ?? 0),
             'model' => $result->model(),
         ];
+    }
+
+    /**
+     * Tokens the provider reported on the attempts of a failed call. A
+     * malformed, truncated or schema-breaking reply is still billed, and
+     * the library keeps each attempt's usage on the exception.
+     *
+     * @return array{0: ?int, 1: ?int} input and output tokens, null when no attempt said
+     */
+    private static function spent(LlmJsonException $e): array
+    {
+        if (!$e instanceof ChainExhaustedException) {
+            return [null, null];
+        }
+        $usage = Usage::sum(array_map(static fn (Attempt $a): Usage => $a->usage, $e->attempts()));
+
+        return [$usage->promptTokens, $usage->completionTokens];
     }
 
     private function redact(string $m): string

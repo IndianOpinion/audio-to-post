@@ -30,6 +30,8 @@ class ProviderException extends AudioToPostException
         private readonly ?int $retryAfterSeconds = null,
         private readonly ?int $billedSeconds = null,
         ?\Throwable $previous = null,
+        private readonly ?int $billedTokensIn = null,
+        private readonly ?int $billedTokensOut = null,
     ) {
         parent::__construct($errorCode, $message, $previous);
     }
@@ -53,6 +55,21 @@ class ProviderException extends AudioToPostException
     public function billedSeconds(): ?int
     {
         return $this->billedSeconds;
+    }
+
+    /**
+     * Input tokens the provider reported for a failed model call, summed
+     * over its attempts. Null when no attempt reported a count.
+     */
+    public function billedTokensIn(): ?int
+    {
+        return $this->billedTokensIn;
+    }
+
+    /** Output tokens reported for a failed model call; null when unknown. */
+    public function billedTokensOut(): ?int
+    {
+        return $this->billedTokensOut;
     }
 
     /**
