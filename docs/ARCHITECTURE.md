@@ -34,7 +34,7 @@ WordPress layer (`src/WordPress/`):
 | `DraftService` | draft queue, single and two-pass model calls, post creation |
 | `SpendGuard`, `KillSwitch`, `UsageLedger` | case 33 checks in order, case 55, the usage table |
 | `PrivateStorage` | private directory, file registry with due times, sweep, orphans (cases 80 to 83) |
-| `Lock`, `Options` | add_option based run lock; fresh option reads |
+| `Lock`, `Options` | run lock taken with one INSERT IGNORE, expired lock taken over with a conditional UPDATE; fresh option reads |
 | `SpendMeter`, `GenQueue` | soft integrations (cases 71, 72) |
 | `Rest`, `Cli`, `Admin`, `Privacy`, `Hooks`, `Uninstaller` | the interfaces of section 5 and section 6.2 |
 
