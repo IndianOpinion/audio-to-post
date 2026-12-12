@@ -322,6 +322,46 @@ final class LifecycleTest extends WpTestCase
         self::assertSame($this->runOf($run->id)->plan?->count(), count($this->fake->calls));
     }
 
+    /** Issue 20: a network deactivation clears the events of every site. */
+    public function testNetworkDeactivateClearsEverySite(): void
+    {
+        \WPStub::$multisite = true;
+        \WPStub::$sites = [1, 2, 3];
+        foreach ([1, 2, 3] as $site) {
+            switch_to_blog($site);
+            \IndianOpinion\AudioToPost\WordPress\Hooks::ensureEvents();
+            restore_current_blog();
+        }
+        switch_to_blog(2);
+        self::assertNotFalse(wp_next_scheduled('audiopost_tick'));
+        restore_current_blog();
+        \IndianOpinion\AudioToPost\WordPress\Hooks::deactivate(true);
+        foreach ([1, 2, 3] as $site) {
+            switch_to_blog($site);
+            self::assertFalse(wp_next_scheduled('audiopost_tick'), 'site ' . $site);
+            self::assertFalse(wp_next_scheduled('audiopost_daily'), 'site ' . $site);
+            restore_current_blog();
+        }
+        self::assertSame(1, get_current_blog_id());
+    }
+
+    /** A single-site deactivation on a network touches only that site. */
+    public function testSiteDeactivateLeavesOtherSites(): void
+    {
+        \WPStub::$multisite = true;
+        \WPStub::$sites = [1, 2];
+        foreach ([1, 2] as $site) {
+            switch_to_blog($site);
+            \IndianOpinion\AudioToPost\WordPress\Hooks::ensureEvents();
+            restore_current_blog();
+        }
+        \IndianOpinion\AudioToPost\WordPress\Hooks::deactivate(false);
+        self::assertFalse(wp_next_scheduled('audiopost_tick'));
+        switch_to_blog(2);
+        self::assertNotFalse(wp_next_scheduled('audiopost_tick'));
+        restore_current_blog();
+    }
+
     /** T61: cancel during a call: result discarded, usage recorded, copy kept until due. */
     public function testCancelDuringCall(): void
     {

@@ -114,9 +114,25 @@ final class Hooks
 
     /**
      * Deactivation clears scheduled events only (case 58). Runs in
-     * flight are picked up again on reactivation.
+     * flight are picked up again on reactivation. A network deactivation
+     * runs on the main site, and cron is per site, so it visits every
+     * site of the network.
      */
-    public static function deactivate(): void
+    public static function deactivate(bool $networkWide = false): void
+    {
+        if ($networkWide && is_multisite()) {
+            foreach (get_sites(['fields' => 'ids', 'number' => 0]) as $siteId) {
+                switch_to_blog((int) $siteId);
+                self::clearEvents();
+                restore_current_blog();
+            }
+
+            return;
+        }
+        self::clearEvents();
+    }
+
+    private static function clearEvents(): void
     {
         wp_clear_scheduled_hook(self::TICK);
         wp_clear_scheduled_hook(self::DAILY);
