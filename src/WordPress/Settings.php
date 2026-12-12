@@ -112,6 +112,11 @@ final class Settings
      */
     public function save(array $values): void
     {
+        $values = self::dropMalformed($values, self::defaults());
+        if (is_array($values['multipart'] ?? null)) {
+            $current = $this->all()['multipart'];
+            $values['multipart'] = array_replace(is_array($current) ? $current : [], $values['multipart']);
+        }
         $clean = self::sanitize(array_replace($this->all(), $values));
         update_option(self::OPTION, $clean, true);
         $this->cache = null;
@@ -120,6 +125,54 @@ final class Settings
     public function flush(): void
     {
         $this->cache = null;
+    }
+
+    /**
+     * Bounds for the HTTP multipart adapter's numbers, as [min, max].
+     * max_bytes and max_seconds are per request; a value past what any
+     * provider takes would only plan chunks the provider refuses.
+     */
+    public const MULTIPART_BOUNDS = [
+        'max_bytes' => [1, 2_000_000_000],
+        'max_seconds' => [1, 86400],
+        'timeout' => [10, 3600],
+        'minimum_billable_seconds' => [0, 3600],
+    ];
+
+    /**
+     * Drop submitted values whose shape is wrong for the setting (an
+     * array where a word or a number belongs), so the saved value stays
+     * as it was instead of becoming the string "Array".
+     *
+     * @param array<string, mixed> $values
+     * @param array<string, mixed> $defaults
+     *
+     * @return array<string, mixed>
+     */
+    private static function dropMalformed(array $values, array $defaults): array
+    {
+        foreach ($values as $k => $v) {
+            if (!array_key_exists($k, $defaults)) {
+                continue;
+            }
+            $def = $defaults[$k];
+            if ($k === 'multipart' && is_array($def)) {
+                if (!is_array($v)) {
+                    unset($values[$k]);
+                    continue;
+                }
+                $values[$k] = self::dropMalformed($v, $def);
+            } elseif (!is_array($def) && !is_scalar($v)) {
+                unset($values[$k]);
+            }
+        }
+
+        return $values;
+    }
+
+    private static function scalarText(mixed $v, string $fallback = ''): string
+    {
+        return is_scalar($v) ? (string) $v : $fallback;
     }
 
     /**
@@ -136,7 +189,8 @@ final class Settings
 
             return max($min, min($max, is_numeric($v) ? (int) $v : (int) $d[$k]));
         };
-        $out['adapter'] = preg_match('/^[a-z0-9][a-z0-9-]{1,39}$/', (string) ($in['adapter'] ?? '')) === 1 ? (string) $in['adapter'] : '';
+        $adapter = self::scalarText($in['adapter'] ?? '');
+        $out['adapter'] = preg_match('/^[a-z0-9][a-z0-9-]{1,39}$/', $adapter) === 1 ? $adapter : '';
         $mp = is_array($in['multipart'] ?? null) ? $in['multipart'] : [];
         $mpd = $d['multipart'];
         $outMp = [];
@@ -145,7 +199,8 @@ final class Settings
             if (is_bool($def)) {
                 $outMp[$k] = (bool) $v;
             } elseif (is_int($def)) {
-                $outMp[$k] = max(0, is_numeric($v) ? (int) $v : $def);
+                [$min, $max] = self::MULTIPART_BOUNDS[$k] ?? [0, PHP_INT_MAX];
+                $outMp[$k] = max($min, min($max, is_numeric($v) ? (int) $v : $def));
             } elseif (is_array($def)) {
                 $outMp[$k] = self::extraFields($v);
             } else {
@@ -157,8 +212,8 @@ final class Settings
         }
         $out['multipart'] = $outMp;
         $out['model_provider'] = in_array($in['model_provider'] ?? '', ['openrouter', 'openai', 'generic'], true) ? (string) $in['model_provider'] : 'openrouter';
-        $out['model_base_url'] = self::text((string) ($in['model_base_url'] ?? ''));
-        $out['model'] = self::text((string) ($in['model'] ?? ''));
+        $out['model_base_url'] = self::text(self::scalarText($in['model_base_url'] ?? ''));
+        $out['model'] = self::text(self::scalarText($in['model'] ?? ''));
         $prices = is_array($in['prices'] ?? null) ? $in['prices'] : [];
         $out['prices'] = [];
         foreach (['minute', 'input', 'output'] as $kind) {
@@ -170,10 +225,10 @@ final class Settings
                 }
             }
         }
-        $out['currency'] = mb_substr(self::text((string) ($in['currency'] ?? '')), 0, 12);
+        $out['currency'] = mb_substr(self::text(self::scalarText($in['currency'] ?? '')), 0, 12);
         $out['default_mode'] = in_array($in['default_mode'] ?? '', self::MODES, true) ? (string) $in['default_mode'] : 'article';
         $out['append_transcript'] = (bool) ($in['append_transcript'] ?? false);
-        $lang = trim((string) ($in['language'] ?? 'auto'));
+        $lang = trim(self::scalarText($in['language'] ?? 'auto', 'auto'));
         $out['language'] = ($lang === 'auto' || preg_match('/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/', $lang) === 1) ? $lang : 'auto';
         $out['chunk_seconds'] = $int('chunk_seconds', 60, 86400);
         $out['overlap_seconds'] = $int('overlap_seconds', 0, 30);
@@ -194,10 +249,10 @@ final class Settings
         $out['single_pass_max_tokens'] = $int('single_pass_max_tokens', 1000, 10000000);
         $out['block_words'] = $int('block_words', 100, 100000);
         foreach (['cap_minutes', 'cap_tokens'] as $k) {
-            $v = trim((string) ($in[$k] ?? ''));
+            $v = trim(self::scalarText($in[$k] ?? '', (string) $d[$k]));
             $out[$k] = $v === '' ? '' : (ctype_digit($v) ? $v : (string) $d[$k]);
         }
-        $money = trim((string) ($in['cap_money'] ?? ''));
+        $money = trim(self::scalarText($in['cap_money'] ?? ''));
         $out['cap_money'] = $money === '' || preg_match('/^\d{1,12}(\.\d{1,6})?$/', $money) === 1 ? $money : '';
         $out['max_attempts'] = $int('max_attempts', 1, 10);
         $out['http_timeout'] = $int('http_timeout', 10, 3600);

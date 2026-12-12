@@ -8,6 +8,14 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A settings form submitted with an array where a word or number belongs
+  no longer saves the text `Array` as the model, base URL, currency or a
+  key; the saved value is kept. The HTTP multipart adapter's numbers are
+  now bounded: `max_bytes` 1 to 2,000,000,000, `max_seconds` 1 to 86,400,
+  `timeout` 10 to 3,600, `minimum_billable_seconds` 0 to 3,600 (#21).
+
+### Fixed
+
 - A draft model key the provider rejects (HTTP 401, or 403 without a
   billing reason) is now reported as `provider_auth`, with the "check the
   key" notice, instead of `provider_transient`. llm-json-php 0.1 wraps

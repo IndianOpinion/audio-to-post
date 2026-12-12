@@ -735,7 +735,8 @@ final class Admin
             $in['multipart']['diarisation'] = !empty($in['multipart']['diarisation']);
         }
         $ratios = [];
-        foreach (preg_split('/\R/', (string) wp_unslash($_POST['ratio_overrides'] ?? '')) ?: [] as $line) {
+        $ratioText = isset($_POST['ratio_overrides']) && is_string($_POST['ratio_overrides']) ? (string) wp_unslash($_POST['ratio_overrides']) : '';
+        foreach (preg_split('/\R/', $ratioText) ?: [] as $line) {
             $parts = explode('=', $line, 2);
             if (count($parts) === 2) {
                 $ratios[strtolower(trim($parts[0]))] = trim($parts[1]);
@@ -743,11 +744,11 @@ final class Admin
         }
         $in['ratio_overrides'] = $ratios;
         Plugin::instance()->settings()->save($in);
-        $ak = trim((string) wp_unslash($_POST['adapter_key'] ?? ''));
+        $ak = isset($_POST['adapter_key']) && is_string($_POST['adapter_key']) ? trim((string) wp_unslash($_POST['adapter_key'])) : '';
         if ($ak !== '') {
             Settings::saveSecret('adapter', $ak, HttpMultipartAdapter::ID);
         }
-        $mk = trim((string) wp_unslash($_POST['model_key'] ?? ''));
+        $mk = isset($_POST['model_key']) && is_string($_POST['model_key']) ? trim((string) wp_unslash($_POST['model_key'])) : '';
         if ($mk !== '') {
             Settings::saveSecret('model', $mk);
         }
