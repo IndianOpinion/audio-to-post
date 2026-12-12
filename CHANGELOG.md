@@ -8,6 +8,12 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A network deactivation on multisite now clears the plugin's scheduled
+  events (`audiopost_tick`, `audiopost_daily`) on every site, not only on
+  the main site (#20).
+
+### Fixed
+
 - A draft model key the provider rejects (HTTP 401, or 403 without a
   billing reason) is now reported as `provider_auth`, with the "check the
   key" notice, instead of `provider_transient`. llm-json-php 0.1 wraps

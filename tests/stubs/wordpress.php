@@ -34,8 +34,16 @@ final class WPStub
     public static int $userId = 1;
     /** @var list<string> */
     public static array $caps = ['upload_files', 'edit_posts', 'manage_options'];
-    /** @var array<string, int> */
+    /** @var array<string, int> cron of the current site */
     public static array $cron = [];
+    public static bool $multisite = false;
+    public static int $blogId = 1;
+    /** @var list<int> */
+    public static array $sites = [1];
+    /** @var array<int, array<string, int>> cron of the sites not current */
+    public static array $siteCron = [];
+    /** @var list<int> */
+    public static array $blogStack = [];
     /** @var (callable(string, string, array<string, mixed>): (array<string, mixed>|WP_Error))|null */
     public static $http = null;
     /** @var list<array{url: string, args: array<string, mixed>}> */
@@ -59,6 +67,11 @@ final class WPStub
         self::$userId = 1;
         self::$caps = ['upload_files', 'edit_posts', 'manage_options'];
         self::$cron = [];
+        self::$multisite = false;
+        self::$blogId = 1;
+        self::$sites = [1];
+        self::$siteCron = [];
+        self::$blogStack = [];
         self::$http = null;
         self::$requests = [];
         self::$routes = [];
@@ -741,7 +754,37 @@ function is_admin(): bool
 }
 function is_multisite(): bool
 {
-    return false;
+    return WPStub::$multisite;
+}
+function get_current_blog_id(): int
+{
+    return WPStub::$blogId;
+}
+/** @param array<string, mixed> $args @return list<int> */
+function get_sites(array $args = []): array
+{
+    return WPStub::$sites;
+}
+function switch_to_blog(int $id): bool
+{
+    WPStub::$siteCron[WPStub::$blogId] = WPStub::$cron;
+    WPStub::$blogStack[] = WPStub::$blogId;
+    WPStub::$blogId = $id;
+    WPStub::$cron = WPStub::$siteCron[$id] ?? [];
+
+    return true;
+}
+function restore_current_blog(): bool
+{
+    $prev = array_pop(WPStub::$blogStack);
+    if ($prev === null) {
+        return false;
+    }
+    WPStub::$siteCron[WPStub::$blogId] = WPStub::$cron;
+    WPStub::$blogId = $prev;
+    WPStub::$cron = WPStub::$siteCron[$prev] ?? [];
+
+    return true;
 }
 function size_format(int|float $bytes): string
 {
