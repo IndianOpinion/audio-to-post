@@ -117,6 +117,29 @@ final class RunService
     }
 
     /**
+     * Create a run from a file the plugin has just put into the Media
+     * Library. The upload is attached to the run, so it is not listed
+     * publicly; when the run cannot be created the upload is removed.
+     *
+     * @param array<string, mixed> $sourceData
+     * @param array<string, mixed> $options
+     *
+     * @throws AudioToPostException
+     */
+    public function createFromUpload(array $sourceData, array $options, int $userId, int $attachmentId): Run
+    {
+        try {
+            $run = $this->create($sourceData, $options, $userId);
+        } catch (\Throwable $e) {
+            Uploads::discard($attachmentId);
+            throw $e;
+        }
+        Uploads::claim($attachmentId, $run->id);
+
+        return $run;
+    }
+
+    /**
      * The MIME type of an existing Media Library attachment.
      *
      * @throws SourceException invalid_source
@@ -470,6 +493,9 @@ final class RunService
         $repo->setMeta($id, 'revision', 0);
         $repo->setFlags($id, ['skipped_cues' => $parsed['skipped'], 'timestamps' => $t->timestamps, 'speakers' => $t->speakersFlag]);
         $repo->log($id, sprintf('transcript imported (%s, %d segments, %d cue(s) skipped)', $parsed['format'], count($t->segments), $parsed['skipped']));
+        if (Uploads::consume((int) ($run->source->fields['transcript_attachment_id'] ?? 0), $id)) {
+            $repo->log($id, 'uploaded transcript file removed from the Media Library');
+        }
         $estimate = $this->estimate($id);
         $run = $repo->move($id, RunState::PROBED);
         do_action('audiopost_estimate_ready', $run, $estimate);

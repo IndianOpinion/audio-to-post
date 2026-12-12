@@ -409,6 +409,7 @@ final class DraftService
             throw new StateException('draft_not_saved', 'The draft post could not be saved.');
         }
         update_post_meta($postId, '_audiopost_run_id', $run->id);
+        Uploads::handToDraft($attachmentId, $run->id, $postId);
         update_post_meta($postId, '_audiopost_mode', $mode);
         update_post_meta($postId, '_audiopost_review_notes', wp_slash((string) json_encode($out['notes'], JSON_UNESCAPED_UNICODE)));
         $drafts = $repo->meta($run->id, 'drafts', []);

@@ -393,6 +393,12 @@ final class RunRepository
                 $this->removeTranscriptFile($v['file']);
             }
         }
+        $source = $this->meta($id, 'source', []);
+        foreach (['attachment_id', 'transcript_attachment_id'] as $k) {
+            if (is_array($source) && Uploads::release((int) ($source[$k] ?? 0), $id)) {
+                $this->log($id, 'uploaded file removed from the Media Library with the run');
+            }
+        }
         $state = (string) $this->meta($id, 'state', RunState::NEW);
         if ($state === RunState::FAILED) {
             $this->files->handOver($id, $this->settings->int('keep_failed_hours'), 'keep_failed_hours');

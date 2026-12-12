@@ -6,6 +6,18 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+
+- A recording or transcript uploaded on the New run screen, or imported
+  by `wp audio-to-post add <file>`, is attached to its private run instead
+  of being left as a public, unattached Media Library item. An uploaded
+  transcript is removed once it has been read; an upload whose run could
+  not be created is removed at once; an unused audio upload is removed
+  with its run; an audio upload a draft plays moves to that draft (#19).
+- `wp audio-to-post add <file>` accepts only audio extensions whose first
+  bytes are audio, so a page or script can no longer be imported into the
+  uploads directory; the New run upload checks the bytes as well (#23).
+
 ### Fixed
 
 - A draft model key the provider rejects (HTTP 401, or 403 without a

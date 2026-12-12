@@ -226,6 +226,7 @@ class WP_Post
     public string $post_content = '';
     public string $post_excerpt = '';
     public int|string $post_author = 0;
+    public int $post_parent = 0;
     public string $post_mime_type = '';
     public string $post_date = '';
 
@@ -482,6 +483,54 @@ function wp_insert_attachment(array $arr, string $file = ''): int
     WPStub::$files[(int) $id] = $file;
 
     return (int) $id;
+}
+/** @param array<string, mixed> $arr */
+function wp_update_post(array $arr, bool $wpError = false): int|WP_Error
+{
+    $id = (int) ($arr['ID'] ?? 0);
+    if (!isset(WPStub::$posts[$id])) {
+        return $wpError ? new WP_Error('invalid_post', 'Invalid post ID.') : 0;
+    }
+    foreach (wp_unslash($arr) as $k => $v) {
+        if ($k !== 'ID' && property_exists(WPStub::$posts[$id], $k)) {
+            WPStub::$posts[$id]->$k = $v;
+        }
+    }
+
+    return $id;
+}
+function wp_delete_attachment(int $id, bool $force = false): WP_Post|false|null
+{
+    $post = WPStub::$posts[$id] ?? null;
+    if ($post === null || $post->post_type !== 'attachment') {
+        return false;
+    }
+    do_action('delete_attachment', $id, $post);
+    $file = WPStub::$files[$id] ?? '';
+    if ($file !== '' && is_file($file)) {
+        unlink($file);
+    }
+    unset(WPStub::$posts[$id], WPStub::$meta[$id], WPStub::$files[$id]);
+
+    return $post;
+}
+/** @return array{ext: string|false, type: string|false} */
+function wp_check_filetype(string $name): array
+{
+    $map = ['mp3' => 'audio/mpeg', 'm4a' => 'audio/mpeg', 'wav' => 'audio/wav', 'ogg' => 'audio/ogg', 'oga' => 'audio/ogg', 'flac' => 'audio/flac', 'webm' => 'video/webm', 'vtt' => 'text/vtt', 'srt' => 'text/plain', 'json' => 'application/json', 'html' => 'text/html', 'htm' => 'text/html', 'js' => 'application/javascript', 'txt' => 'text/plain'];
+    $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+
+    return isset($map[$ext]) ? ['ext' => $ext, 'type' => $map[$ext]] : ['ext' => false, 'type' => false];
+}
+/** @return array{file: string, url: string, error: string|false} */
+function wp_upload_bits(string $name, ?string $deprecated, string $bits): array
+{
+    $dir = WPStub::$uploads . '/2026/12';
+    wp_mkdir_p($dir);
+    $file = $dir . '/' . $name;
+    file_put_contents($file, $bits);
+
+    return ['file' => $file, 'url' => 'https://example.org/wp-content/uploads/2026/12/' . $name, 'error' => false];
 }
 function get_post(int|WP_Post|null $id = null): ?WP_Post
 {
