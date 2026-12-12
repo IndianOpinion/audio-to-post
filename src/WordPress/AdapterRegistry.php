@@ -10,6 +10,7 @@ use IndianOpinion\AudioToPost\Adapter\HttpMultipartAdapter;
 use IndianOpinion\AudioToPost\Adapter\TranscriptFileAdapter;
 use IndianOpinion\AudioToPost\Adapter\TranscriptionAdapter;
 use IndianOpinion\AudioToPost\Http\HttpClient;
+use IndianOpinion\AudioToPost\Http\UrlGuard;
 
 /**
  * Holds the transcription adapters. Bundled: `http-multipart`,
@@ -24,7 +25,7 @@ final class AdapterRegistry
     private array $adapters = [];
     private bool $loaded = false;
 
-    public function __construct(private readonly Settings $settings, private readonly HttpClient $http)
+    public function __construct(private readonly Settings $settings, private readonly HttpClient $http, private readonly ?UrlGuard $guard = null)
     {
     }
 
@@ -100,7 +101,8 @@ final class AdapterRegistry
         $config = (is_array($mp) ? $mp : []) + ['key' => Settings::adapterKey(HttpMultipartAdapter::ID)];
         $config['key'] = Settings::adapterKey(HttpMultipartAdapter::ID);
         $config['timeout'] = $this->settings->int('http_timeout');
-        $this->register(new HttpMultipartAdapter($this->http, $config));
+        $config['allow_local'] = Settings::allowLocalEndpoints();
+        $this->register(new HttpMultipartAdapter($this->http, $config, $this->guard));
         $this->register(new TranscriptFileAdapter());
         if (defined('WP_DEBUG') && constant('WP_DEBUG')) {
             $this->register(new FakeAdapter());

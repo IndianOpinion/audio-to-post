@@ -6,6 +6,8 @@ namespace IndianOpinion\AudioToPost\Adapter;
 
 use IndianOpinion\AudioToPost\Http\HttpClient;
 use IndianOpinion\AudioToPost\Http\TransportError;
+use IndianOpinion\AudioToPost\Http\UrlGuard;
+use IndianOpinion\AudioToPost\SourceException;
 use IndianOpinion\AudioToPost\ProviderException;
 use IndianOpinion\AudioToPost\Segment;
 use IndianOpinion\AudioToPost\Word;
@@ -31,7 +33,7 @@ final class HttpMultipartAdapter implements TranscriptionAdapter
      * @param array<string, mixed> $config endpoint, model, key, max_bytes, max_seconds, response_format,
      *   extra_fields (list of [name, value]), diarisation, timeout, path_* and field_* keys
      */
-    public function __construct(private readonly HttpClient $http, array $config)
+    public function __construct(private readonly HttpClient $http, array $config, private readonly ?UrlGuard $guard = null)
     {
         $this->config = $config + self::defaults();
     }
@@ -102,6 +104,8 @@ final class HttpMultipartAdapter implements TranscriptionAdapter
             $p[] = 'Set the endpoint URL.';
         } elseif (!preg_match('#^https://#i', $endpoint) && !preg_match('#^http://(localhost|127\.0\.0\.1)(:\d+)?/#i', $endpoint)) {
             $p[] = 'The endpoint must use https (plain http is allowed for localhost only).';
+        } elseif (!$this->allowLocal() && UrlGuard::isLocalLiteral($endpoint)) {
+            $p[] = 'The endpoint is a local or private address. Define AUDIOPOST_ALLOW_LOCAL_ENDPOINTS as true in wp-config.php to use a provider on this network.';
         }
         if ($this->str('model') === '') {
             $p[] = 'Set the model name.';
@@ -135,6 +139,19 @@ final class HttpMultipartAdapter implements TranscriptionAdapter
                 $fields[] = [$f[0], $f[1]];
             }
         }
+        $options = ['timeout' => $this->int('timeout')];
+        if (!$this->allowLocal() && $this->guard !== null) {
+            // Checked before every call, and the request is pinned to the
+            // checked addresses, so a later DNS answer cannot redirect it.
+            try {
+                $pin = $this->guard->checkEndpoint($this->str('endpoint'));
+            } catch (SourceException $e) {
+                throw new ProviderException(ProviderException::AUTH, 'The endpoint was refused: ' . $e->getMessage());
+            }
+            if ($pin !== null) {
+                $options['pin'] = $pin;
+            }
+        }
         $body = self::multipart($boundary, $fields, 'chunk-' . $request->index . '.' . $request->format, self::mime($request->format), $audio);
         unset($audio);
         try {
@@ -142,7 +159,7 @@ final class HttpMultipartAdapter implements TranscriptionAdapter
                 'Authorization' => 'Bearer ' . $this->str('key'),
                 'Content-Type' => 'multipart/form-data; boundary=' . $boundary,
                 'Accept' => 'application/json',
-            ], $body, ['timeout' => $this->int('timeout')]);
+            ], $body, $options);
         } catch (TransportError $e) {
             throw new ProviderException(ProviderException::TRANSIENT, $this->redact('Connection error: ' . $e->getMessage()), true);
         }
@@ -155,6 +172,11 @@ final class HttpMultipartAdapter implements TranscriptionAdapter
         }
 
         return $this->parse($data, $request, $res->status);
+    }
+
+    private function allowLocal(): bool
+    {
+        return (bool) ($this->config['allow_local'] ?? false);
     }
 
     public function submit(ChunkRequest $request): string

@@ -157,7 +157,8 @@ final class Settings
         }
         $out['multipart'] = $outMp;
         $out['model_provider'] = in_array($in['model_provider'] ?? '', ['openrouter', 'openai', 'generic'], true) ? (string) $in['model_provider'] : 'openrouter';
-        $out['model_base_url'] = self::text((string) ($in['model_base_url'] ?? ''));
+        $base = is_scalar($in['model_base_url'] ?? null) ? trim(self::text((string) $in['model_base_url'])) : '';
+        $out['model_base_url'] = preg_match('#^https?://[^\s/?\#]+#i', $base) === 1 ? $base : '';
         $out['model'] = self::text((string) ($in['model'] ?? ''));
         $prices = is_array($in['prices'] ?? null) ? $in['prices'] : [];
         $out['prices'] = [];
@@ -300,6 +301,21 @@ final class Settings
         } else {
             update_option(self::SECRETS, $s, false);
         }
+    }
+
+    /**
+     * Whether provider endpoints may be local or private addresses (a
+     * model or transcription server on the site's own network). Off by
+     * default. Set by the server operator with the constant
+     * AUDIOPOST_ALLOW_LOCAL_ENDPOINTS, not on the settings screen, so a
+     * site administrator on a network cannot turn it on; the filter
+     * `audiopost_allow_local_endpoints` can change the answer in code.
+     */
+    public static function allowLocalEndpoints(): bool
+    {
+        $allow = defined('AUDIOPOST_ALLOW_LOCAL_ENDPOINTS') && constant('AUDIOPOST_ALLOW_LOCAL_ENDPOINTS') === true;
+
+        return (bool) apply_filters('audiopost_allow_local_endpoints', $allow);
     }
 
     /** Last four characters, for the settings screen. */

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace IndianOpinion\AudioToPost\Draft;
 
+use IndianOpinion\AudioToPost\Http\UrlGuard;
 use IndianOpinion\AudioToPost\ProviderException;
+use IndianOpinion\AudioToPost\SourceException;
 use IndianOpinion\LlmJson\Attempt;
 use IndianOpinion\LlmJson\Chain;
 use IndianOpinion\LlmJson\Client;
@@ -31,9 +33,12 @@ use IndianOpinion\LlmJson\Usage;
 final class LlmJsonCaller implements LlmCaller
 {
     /**
-     * @param array{provider: string, base_url: string, model: string, key: string, timeout: int} $config
+     * With a guard, a generic base URL is checked before each call: a
+     * local or private address is refused unless `allow_local` is set.
+     *
+     * @param array{provider: string, base_url: string, model: string, key: string, timeout: int, allow_local?: bool} $config
      */
-    public function __construct(private readonly array $config, private readonly ?Transport $transport = null)
+    public function __construct(private readonly array $config, private readonly ?Transport $transport = null, private readonly ?UrlGuard $guard = null)
     {
     }
 
@@ -60,8 +65,16 @@ final class LlmJsonCaller implements LlmCaller
         if ($this->config['key'] === '' && $this->config['provider'] !== 'generic') {
             $p[] = 'Set the draft model key (constant AUDIOPOST_MODEL_KEY or the settings screen).';
         }
-        if ($this->config['provider'] === 'generic' && $this->config['base_url'] === '') {
-            $p[] = 'Set the base URL of the chat completions endpoint.';
+        if ($this->config['provider'] === 'generic') {
+            $base = $this->config['base_url'];
+            $local = (bool) ($this->config['allow_local'] ?? false);
+            if ($base === '') {
+                $p[] = 'Set the base URL of the chat completions endpoint.';
+            } elseif (!preg_match('#^https://#i', $base) && !($local && preg_match('#^http://#i', $base))) {
+                $p[] = 'The base URL must use https (plain http only with AUDIOPOST_ALLOW_LOCAL_ENDPOINTS).';
+            } elseif (!$local && UrlGuard::isLocalLiteral($base)) {
+                $p[] = 'The base URL is a local or private address. Define AUDIOPOST_ALLOW_LOCAL_ENDPOINTS as true in wp-config.php to use a model server on this network.';
+            }
         }
 
         return $p;
@@ -72,6 +85,13 @@ final class LlmJsonCaller implements LlmCaller
         $problems = $this->configurationProblems();
         if ($problems !== []) {
             throw new ProviderException(ProviderException::AUTH, implode(' ', $problems));
+        }
+        if ($this->config['provider'] === 'generic' && $this->guard !== null && !($this->config['allow_local'] ?? false)) {
+            try {
+                $this->guard->checkEndpoint($this->config['base_url']);
+            } catch (SourceException $e) {
+                throw new ProviderException(ProviderException::AUTH, 'The base URL was refused: ' . $e->getMessage());
+            }
         }
         try {
             $provider = match ($this->config['provider']) {

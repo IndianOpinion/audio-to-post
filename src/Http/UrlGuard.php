@@ -88,6 +88,76 @@ final class UrlGuard
         return array_values($ips);
     }
 
+    /**
+     * Checks a provider endpoint the operator configured (the multipart
+     * transcription endpoint, a generic model base URL) before each call.
+     * Any port is allowed, as providers use their own, but the host must
+     * be, and resolve only to, public addresses: a loopback, private,
+     * link-local, shared or reserved address is refused, so a settings
+     * screen cannot point the server, with the API key, at an internal
+     * service. A site that runs its provider on its own network opts in
+     * with AUDIOPOST_ALLOW_LOCAL_ENDPOINTS and does not call this.
+     *
+     * Returns the pin for the request (host, port, checked addresses),
+     * or null when the host is a literal address and needs no pin.
+     *
+     * @return array{host: string, port: int, ips: list<string>}|null
+     *
+     * @throws SourceException unsafe_url, source_unavailable
+     */
+    public function checkEndpoint(string $url): ?array
+    {
+        $parts = parse_url($url);
+        if (!is_array($parts) || !isset($parts['scheme'], $parts['host'])) {
+            throw new SourceException('unsafe_url', 'The endpoint is not a valid http or https URL.');
+        }
+        $scheme = strtolower($parts['scheme']);
+        if ($scheme !== 'http' && $scheme !== 'https') {
+            throw new SourceException('unsafe_url', 'The endpoint must be an http or https URL.');
+        }
+        if (isset($parts['user']) || isset($parts['pass'])) {
+            throw new SourceException('unsafe_url', 'Put the key in the key setting, not in the endpoint URL.');
+        }
+        $host = strtolower(trim($parts['host'], '[]'));
+        $literal = filter_var($host, FILTER_VALIDATE_IP) !== false;
+        if ($literal) {
+            $ips = [$host];
+        } else {
+            if ($host === 'localhost' || str_ends_with($host, '.localhost') || !str_contains($host, '.')) {
+                throw new SourceException('unsafe_url', 'The endpoint is a local host name.');
+            }
+            $ips = ($this->resolver)($host);
+            if ($ips === []) {
+                throw new SourceException('source_unavailable', 'The endpoint host name could not be resolved.');
+            }
+        }
+        foreach ($ips as $ip) {
+            if (!self::isPublic($ip)) {
+                throw new SourceException('unsafe_url', 'The endpoint points at a private or reserved address.');
+            }
+        }
+
+        return $literal ? null : ['host' => $host, 'port' => (int) ($parts['port'] ?? ($scheme === 'https' ? 443 : 80)), 'ips' => array_values($ips)];
+    }
+
+    /**
+     * True when the URL's host is written as a local name or a non-public
+     * literal address. No DNS lookup: for configuration screens.
+     */
+    public static function isLocalLiteral(string $url): bool
+    {
+        $host = parse_url($url, PHP_URL_HOST);
+        if (!is_string($host) || $host === '') {
+            return false;
+        }
+        $host = strtolower(trim($host, '[]'));
+        if (filter_var($host, FILTER_VALIDATE_IP) !== false) {
+            return !self::isPublic($host);
+        }
+
+        return $host === 'localhost' || str_ends_with($host, '.localhost') || !str_contains($host, '.');
+    }
+
     public static function isPublic(string $ip): bool
     {
         if (filter_var($ip, FILTER_VALIDATE_IP) === false) {
