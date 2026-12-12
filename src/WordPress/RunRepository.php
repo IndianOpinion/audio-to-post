@@ -36,7 +36,30 @@ final class RunRepository
 
     public static function registerPostType(): void
     {
-        register_post_type(self::POST_TYPE, [
+        register_post_type(self::POST_TYPE, self::postTypeArgs());
+    }
+
+    /**
+     * The run type has its own capabilities, every one of them the manage
+     * capability (section 8.1). Without them WordPress maps the type to
+     * ordinary post capabilities, and core surfaces the plugin does not
+     * use (XML-RPC, bulk actions, quick edit) let an editor edit, publish
+     * or delete other users' runs. The plugin's own screens, REST routes
+     * and CLI check `Access` and never ask for these capabilities, so an
+     * owner still acts on their own runs there.
+     *
+     * @return array<string, mixed>
+     */
+    public static function postTypeArgs(): array
+    {
+        $manage = Access::manageCap();
+        $caps = [];
+        foreach (['edit_posts', 'edit_others_posts', 'edit_private_posts', 'edit_published_posts', 'publish_posts', 'read_private_posts', 'delete_posts', 'delete_others_posts', 'delete_private_posts', 'delete_published_posts', 'create_posts'] as $primitive) {
+            $caps[$primitive] = $manage;
+        }
+        $caps['read'] = 'read';
+
+        return [
             'label' => 'Audio runs',
             'public' => false,
             'publicly_queryable' => false,
@@ -49,7 +72,10 @@ final class RunRepository
             'has_archive' => false,
             'supports' => ['title', 'author'],
             'can_export' => false,
-        ]);
+            'capability_type' => ['audiopost_run', 'audiopost_runs'],
+            'capabilities' => $caps,
+            'map_meta_cap' => true,
+        ];
     }
 
     /**
