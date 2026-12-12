@@ -29,6 +29,7 @@ final class Hooks
         add_filter('wp_privacy_personal_data_erasers', [Privacy::class, 'erasers']);
         add_action('admin_init', [Privacy::class, 'policy']);
         add_action('before_delete_post', [self::class, 'beforeDeletePost']);
+        add_filter('wpmu_drop_tables', [UsageLedger::class, 'dropTables'], 10, 2);
         if (is_admin()) {
             Admin::register();
         }

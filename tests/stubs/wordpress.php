@@ -95,6 +95,11 @@ final class FakeWpdb
     public array $lastArgs = [];
     public bool $failInserts = false;
 
+    public function get_blog_prefix(?int $siteId = null): string
+    {
+        return $siteId === null || $siteId <= 1 ? 'wp_' : 'wp_' . $siteId . '_';
+    }
+
     public function get_charset_collate(): string
     {
         return '';
