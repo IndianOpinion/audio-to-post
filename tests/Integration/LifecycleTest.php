@@ -205,6 +205,31 @@ final class LifecycleTest extends WpTestCase
         self::assertNotNull($t2);
     }
 
+    /**
+     * Issue 24: a second process that takes the lock between the first
+     * one's existence check and its write must not leave both holding it.
+     * The second acquire runs inside core's add_option window.
+     */
+    public function testFreshLockHasOneWinnerUnderARace(): void
+    {
+        $locks = $this->p->locks();
+        $inner = null;
+        $raced = false;
+        add_action('add_option', static function (string $name) use ($locks, &$inner, &$raced): void {
+            if (!$raced && $name === 'audiopost_lock_race') {
+                $raced = true;
+                $inner = $locks->acquire('race');
+            }
+        });
+        $outer = $locks->acquire('race');
+        $winners = array_filter([$outer, $inner], static fn (?string $t): bool => $t !== null);
+        self::assertCount(1, $winners, 'exactly one process holds the lock');
+        $held = get_option('audiopost_lock_race');
+        self::assertIsArray($held);
+        self::assertSame(array_values($winners)[0], $held['token']);
+        self::assertStringStartsWith('INSERT IGNORE INTO wp_options', (string) end($GLOBALS['wpdb']->queries));
+    }
+
     /** T37: 429 with Retry-After 30 schedules the retry at 30 s. */
     public function testRetryAfter(): void
     {

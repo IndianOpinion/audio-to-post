@@ -147,6 +147,15 @@ final class FakeWpdb
     public function query(string $sql): int
     {
         $this->queries[] = $sql;
+        if (str_starts_with($sql, 'INSERT IGNORE INTO wp_options')) {
+            [$name, $value] = array_map('strval', $this->lastArgs);
+            if (array_key_exists($name, WPStub::$options)) {
+                return 0;
+            }
+            WPStub::$options[$name] = unserialize($value);
+
+            return 1;
+        }
         if (str_starts_with($sql, 'UPDATE wp_options SET option_value')) {
             [$new, $name, $old] = array_map('strval', $this->lastArgs);
             if (!array_key_exists($name, WPStub::$options) || maybe_serialize(WPStub::$options[$name]) !== $old) {
@@ -414,9 +423,12 @@ function get_option(string $name, mixed $default = false): mixed
 }
 function add_option(string $name, mixed $value = '', string $deprecated = '', mixed $autoload = null): bool
 {
+    // Core checks first, fires add_option, then upserts: the window
+    // between the check and the write is real.
     if (array_key_exists($name, WPStub::$options)) {
         return false;
     }
+    do_action('add_option', $name, $value);
     WPStub::$options[$name] = $value;
 
     return true;

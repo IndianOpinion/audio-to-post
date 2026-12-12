@@ -8,6 +8,13 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A fresh per-run lock is now taken with one `INSERT IGNORE` on the option
+  name instead of `add_option()`, which checks and then upserts, so two
+  racing processes could both be told they held the lock and work on the
+  same run (#24).
+
+### Fixed
+
 - A draft model key the provider rejects (HTTP 401, or 403 without a
   billing reason) is now reported as `provider_auth`, with the "check the
   key" notice, instead of `provider_transient`. llm-json-php 0.1 wraps
