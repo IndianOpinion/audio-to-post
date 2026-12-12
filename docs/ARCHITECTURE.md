@@ -239,6 +239,12 @@ WordPress layer (`src/WordPress/`):
 - **REST nonces.** Cookie-authenticated requests carry the core REST nonce,
   which WordPress checks before any route; every route then checks the
   capability and run ownership. Admin forms use their own nonces.
+- **Run post type capabilities.** `audiopost_run` declares its own
+  capabilities, each one the manage capability, with `map_meta_cap` on.
+  Core surfaces the plugin does not use (XML-RPC, bulk actions, quick
+  edit) therefore need the manage capability for any run, and the
+  plugin's own screens, routes and CLI keep the owner-or-manager rule in
+  `Access`.
 - **Kill switch storage.** Option `audiopost_disabled` holds 1 or 0 and is
   read with the object cache entry dropped first.
 - **Debug log** lines go through `error_log` only with `WP_DEBUG_LOG`, and

@@ -6,6 +6,14 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+
+- The `audiopost_run` post type now has its own capabilities, each one the
+  manage capability (`manage_options` by default, filterable with
+  `audiopost_capability_manage`). Before, it used ordinary post
+  capabilities, so an editor could edit, publish, trash or delete other
+  users' runs through XML-RPC, bulk actions or quick edit (#18).
+
 ### Fixed
 
 - A draft model key the provider rejects (HTTP 401, or 403 without a

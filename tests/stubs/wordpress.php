@@ -43,6 +43,8 @@ final class WPStub
     public static string $uploads = '';
     /** @var array<string, array<string, mixed>> */
     public static array $routes = [];
+    /** @var array<string, array<string, mixed>> */
+    public static array $postTypes = [];
     public static string $timezone = 'UTC';
     /** @var (callable(string): ?array<string, mixed>)|null */
     public static $audioMeta = null;
@@ -62,6 +64,7 @@ final class WPStub
         self::$http = null;
         self::$requests = [];
         self::$routes = [];
+        self::$postTypes = [];
         self::$timezone = 'UTC';
         self::$audioMeta = null;
         $GLOBALS['wpdb'] = new FakeWpdb();
@@ -463,6 +466,7 @@ function wp_unslash(mixed $v): mixed
 // Posts.
 function register_post_type(string $type, array $args = []): void
 {
+    WPStub::$postTypes[$type] = $args;
 }
 /** @param array<string, mixed> $arr */
 function wp_insert_post(array $arr, bool $wpError = false): int|WP_Error
