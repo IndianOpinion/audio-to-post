@@ -119,6 +119,15 @@ final class Plugin
         return new UrlGuard($this->resolver, $list);
     }
 
+    /**
+     * The guard for provider endpoints the operator configured. The
+     * editor allow-list does not apply to them.
+     */
+    public function endpointGuard(): UrlGuard
+    {
+        return new UrlGuard($this->resolver);
+    }
+
     public function downloader(): Downloader
     {
         return new Downloader($this->http(), $this->urlGuard(), $this->settings()->int('http_timeout'));
@@ -143,7 +152,7 @@ final class Plugin
 
     public function adapters(): AdapterRegistry
     {
-        return $this->service('adapters', AdapterRegistry::class, fn (): AdapterRegistry => new AdapterRegistry($this->settings(), $this->http()));
+        return $this->service('adapters', AdapterRegistry::class, fn (): AdapterRegistry => new AdapterRegistry($this->settings(), $this->http(), $this->endpointGuard()));
     }
 
     public function files(): PrivateStorage

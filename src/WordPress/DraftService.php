@@ -80,7 +80,8 @@ final class DraftService
             'model' => $this->p->settings()->string('model'),
             'key' => Settings::modelKey(),
             'timeout' => $this->p->settings()->int('http_timeout'),
-        ], $transport instanceof \IndianOpinion\LlmJson\Transport\Transport ? $transport : null);
+            'allow_local' => Settings::allowLocalEndpoints(),
+        ], $transport instanceof \IndianOpinion\LlmJson\Transport\Transport ? $transport : null, $this->p->endpointGuard());
     }
 
     /**

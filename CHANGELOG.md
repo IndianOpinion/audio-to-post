@@ -6,6 +6,17 @@ project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+
+- The multipart transcription endpoint and a generic model base URL are
+  now refused when the host is, or resolves to, a loopback, private,
+  link-local or reserved address, before any request carries the API key.
+  The multipart request is pinned to the checked addresses. A server on
+  the site's own network needs the new constant
+  `AUDIOPOST_ALLOW_LOCAL_ENDPOINTS` (or the filter
+  `audiopost_allow_local_endpoints`). The model base URL setting now
+  accepts only an http or https URL (#25).
+
 ### Fixed
 
 - A draft model key the provider rejects (HTTP 401, or 403 without a

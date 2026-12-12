@@ -120,8 +120,20 @@ define('AUDIOPOST_MODEL_KEY', '...');
 
 Constants: `AUDIOPOST_DISABLED`, `AUDIOPOST_ADAPTER_KEY_<ID>`,
 `AUDIOPOST_MODEL_KEY`, `AUDIOPOST_DAILY_MINUTES`, `AUDIOPOST_DAILY_TOKENS`,
-`AUDIOPOST_DAILY_MONEY` (may only lower a cap) and
-`AUDIOPOST_DISABLE_CRON_RUNNER` (WP-Cron then does housekeeping only).
+`AUDIOPOST_DAILY_MONEY` (may only lower a cap),
+`AUDIOPOST_DISABLE_CRON_RUNNER` (WP-Cron then does housekeeping only) and
+`AUDIOPOST_ALLOW_LOCAL_ENDPOINTS`.
+
+**Provider endpoints.** The multipart transcription endpoint and a
+generic model base URL must be public: a host that is, or resolves to, a
+loopback, private, link-local or reserved address is refused before any
+request, so the API key is never sent there. The check runs before every
+call, and the multipart request is pinned to the checked addresses. To
+use a transcription or model server on your own network, define
+`AUDIOPOST_ALLOW_LOCAL_ENDPOINTS` as `true` in `wp-config.php`. It is a
+constant, not a setting, so a site administrator on a network cannot
+turn it on. The filter `audiopost_allow_local_endpoints` can change the
+answer in code.
 
 ## How it works
 
@@ -183,7 +195,8 @@ Filters: `audiopost_prompt`, `audiopost_draft_schema`,
 `audiopost_capability_create`, `audiopost_capability_manage`,
 `audiopost_tick_seconds`, `audiopost_estimate_ttl`,
 `audiopost_retention_days`, `audiopost_llm_caller`,
-`audiopost_allowed_hosts`. An invalid filter result is ignored and logged.
+`audiopost_allowed_hosts`, `audiopost_allow_local_endpoints`. An invalid
+filter result is ignored and logged.
 
 REST (`audio-to-post/v1`): `POST /runs`, `GET /runs`, `GET /runs/{id}`,
 `POST /runs/{id}/confirm`, `POST /runs/{id}/cancel`,
