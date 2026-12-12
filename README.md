@@ -221,6 +221,20 @@ if a filter asks for something else.
 with random names, until the retention setting deletes them. The Status
 screen lists every file and its due time.
 
+**What happens to a file I upload on the New run screen?** It goes
+through the normal Media Library upload, then is attached to its run,
+which is private, so it is not listed to visitors. An uploaded transcript
+is removed from the Media Library once it has been read into the run. An
+uploaded recording stays, because the draft's audio block plays it: it is
+attached to the first draft, so it is listed when that draft is
+published. If the run is deleted before any draft took it, it is removed.
+If the run cannot be created, the upload is removed at once. As with
+every WordPress upload, the file's own URL is not access-controlled, so a
+recording that must never be reachable over the web should be given to
+the run as a URL, which is downloaded straight into the private
+directory, not uploaded. `wp audio-to-post add <file>` accepts only MP3,
+WAV, M4A, Ogg and FLAC files whose first bytes are audio.
+
 **Why did my run pause?** Look at the run's state reason: `kill_switch`,
 `daily_cap` (resumes after local midnight), `spend_meter`, or
 `provider_hold` (another run hit an authentication or credit error).

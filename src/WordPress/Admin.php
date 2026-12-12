@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace IndianOpinion\AudioToPost\WordPress;
 
 use IndianOpinion\AudioToPost\Adapter\HttpMultipartAdapter;
+use IndianOpinion\AudioToPost\Audio\FormatDetector;
 use IndianOpinion\AudioToPost\AudioToPostException;
 use IndianOpinion\AudioToPost\Draft\Prompts;
 use IndianOpinion\AudioToPost\Plugin;
@@ -560,6 +561,7 @@ final class Admin
             'rights_confirmed' => !empty($_POST['rights_confirmed']),
         ];
         $source = null;
+        $uploaded = 0;
         if ($kind === 'feed') {
             wp_safe_redirect(self::url(['feed' => esc_url_raw((string) wp_unslash($_POST['feed_url'] ?? ''))]));
             exit;
@@ -581,11 +583,24 @@ final class Admin
                 if (!$ok) {
                     self::back(0, $kind === 'upload' ? 'Upload an audio file (MP3, WAV, M4A, Ogg, FLAC or WebM audio).' : 'Upload a WebVTT, SRT or JSON transcript.', 'error');
                 }
+                $tmp = isset($_FILES[$field]['tmp_name']) && is_string($_FILES[$field]['tmp_name']) ? $_FILES[$field]['tmp_name'] : '';
+                if ($kind === 'upload' && $tmp !== '' && is_uploaded_file($tmp)) {
+                    // The bytes must be audio too, not only the name.
+                    $fh = fopen($tmp, 'rb');
+                    $head = $fh !== false ? (string) fread($fh, 4096) : '';
+                    if ($fh !== false) {
+                        fclose($fh);
+                    }
+                    if (!in_array(FormatDetector::sniff($head), FormatDetector::AUDIO_FORMATS, true)) {
+                        self::back(0, 'The file does not look like audio. Upload an MP3, WAV, M4A, Ogg, FLAC or WebM audio file.', 'error');
+                    }
+                }
                 $att = media_handle_upload($field, 0);
                 if (is_wp_error($att)) {
                     self::back(0, $att->get_error_message(), 'error');
                 }
                 $att = (int) $att;
+                $uploaded = $att;
                 $source = $kind === 'upload' ? ['kind' => Source::ATTACHMENT, 'attachment_id' => (int) $att] : ['kind' => Source::TRANSCRIPT_FILE, 'transcript_attachment_id' => (int) $att, 'file_name' => get_the_title((int) $att)];
                 break;
             case 'attachment':
@@ -608,7 +623,9 @@ final class Admin
             self::back(0, 'Pick a source.', 'error');
         }
         try {
-            $run = Plugin::instance()->runs()->create($source, $options, get_current_user_id());
+            $run = $uploaded > 0
+                ? Plugin::instance()->runs()->createFromUpload($source, $options, get_current_user_id(), $uploaded)
+                : Plugin::instance()->runs()->create($source, $options, get_current_user_id());
             self::back($run->id, 'Run created. It is measured in the background; reload in a moment for the estimate.');
         } catch (AudioToPostException $e) {
             if ($e->errorCode() === 'feed_url') {

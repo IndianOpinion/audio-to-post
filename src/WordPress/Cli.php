@@ -54,6 +54,7 @@ final class Cli
     {
         $p = Plugin::instance();
         $source = null;
+        $uploaded = 0;
         if (isset($assoc['attachment'])) {
             $source = ['kind' => Source::ATTACHMENT, 'attachment_id' => (int) $assoc['attachment']];
         } elseif (isset($assoc['feed'], $assoc['episode'])) {
@@ -77,12 +78,19 @@ final class Cli
         } elseif (isset($args[0]) && preg_match('#^https?://#i', $args[0]) === 1) {
             $source = ['kind' => Source::URL, 'url' => $args[0]];
         } elseif (isset($args[0]) && is_file($args[0])) {
+            $problem = Uploads::audioProblem(basename($args[0]), $args[0]);
+            if ($problem !== null) {
+                \WP_CLI::error($problem);
+
+                return;
+            }
             $att = self::importFile($args[0]);
             if ($att === 0) {
                 \WP_CLI::error('Could not add the file to the Media Library.');
 
                 return;
             }
+            $uploaded = $att;
             $source = ['kind' => Source::ATTACHMENT, 'attachment_id' => $att];
         } else {
             \WP_CLI::error('Give a file, a URL, --attachment or --feed with --episode.');
@@ -94,7 +102,9 @@ final class Cli
             $options['mode'] = (string) $assoc['mode'];
         }
         try {
-            $run = $p->runs()->create($source, $options, get_current_user_id());
+            $run = $uploaded > 0
+                ? $p->runs()->createFromUpload($source, $options, get_current_user_id(), $uploaded)
+                : $p->runs()->create($source, $options, get_current_user_id());
             $p->runs()->prepare($run->id);
             $run = $p->repo()->get($run->id);
             if ($run === null) {
@@ -476,7 +486,10 @@ final class Cli
             return 0;
         }
         $type = wp_check_filetype($name);
-        $id = wp_insert_attachment(['post_mime_type' => (string) ($type['type'] ?: 'audio/mpeg'), 'post_title' => $name, 'post_status' => 'inherit'], $up['file']);
+        if (!is_string($type['type']) || $type['type'] === '') {
+            return 0;
+        }
+        $id = wp_insert_attachment(['post_mime_type' => $type['type'], 'post_title' => $name, 'post_status' => 'inherit'], $up['file']);
 
         return is_int($id) ? $id : 0;
     }
