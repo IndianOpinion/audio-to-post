@@ -26,6 +26,27 @@ final class UsageLedger
         return $wpdb->prefix . 'audiopost_usage';
     }
 
+    /**
+     * Name this site's ledger table for core to drop when a site of a
+     * network is deleted (`wpmu_drop_tables`), so its usage rows go with
+     * the site. A later uninstall cannot reach them: the deleted site is
+     * no longer in the list of sites.
+     *
+     * @param array<int|string, string> $tables
+     *
+     * @return array<int|string, string>
+     */
+    public static function dropTables(mixed $tables, int $siteId = 0): array
+    {
+        global $wpdb;
+        $tables = is_array($tables) ? $tables : [];
+        if ($siteId > 0) {
+            $tables[] = $wpdb->get_blog_prefix($siteId) . 'audiopost_usage';
+        }
+
+        return $tables;
+    }
+
     public static function install(): void
     {
         global $wpdb;

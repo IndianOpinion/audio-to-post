@@ -322,6 +322,16 @@ final class LifecycleTest extends WpTestCase
         self::assertSame($this->runOf($run->id)->plan?->count(), count($this->fake->calls));
     }
 
+    /** Issue 26: deleting a site of a network drops that site's ledger table only. */
+    public function testDeletedSiteDropsItsLedgerTable(): void
+    {
+        \IndianOpinion\AudioToPost\WordPress\Hooks::register();
+        $tables = apply_filters('wpmu_drop_tables', ['wp_3_posts', 'wp_3_options'], 3);
+        self::assertSame(['wp_3_posts', 'wp_3_options', 'wp_3_audiopost_usage'], $tables);
+        self::assertNotContains('wp_audiopost_usage', $tables, 'the main site table is never named');
+        self::assertNotContains('wp_2_audiopost_usage', $tables);
+    }
+
     /** T61: cancel during a call: result discarded, usage recorded, copy kept until due. */
     public function testCancelDuringCall(): void
     {
