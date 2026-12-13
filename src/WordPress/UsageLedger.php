@@ -15,6 +15,12 @@ final class UsageLedger
     public const KEEP_DAYS = 400;
     public const BUFFER = 'audiopost_usage_buffer';
 
+    /** Every column install() creates. */
+    public const COLUMNS = [
+        'id', 'run_id', 'kind', 'provider', 'part', 'billed_seconds', 'tokens_in', 'tokens_out',
+        'money_micros', 'currency', 'local_day', 'created_utc', 'http_status', 'attempt',
+    ];
+
     public function __construct(private readonly Clock $clock)
     {
     }
@@ -59,7 +65,31 @@ final class UsageLedger
         if (function_exists('dbDelta')) {
             dbDelta($sql);
         }
-        update_option('audiopost_db_version', self::DB_VERSION, false);
+        // dbDelta reports no failure. Stamp the version only when every
+        // column exists, so a failed or partial migration is retried by
+        // maybeInstall() on the next load.
+        if (self::missingColumns() === []) {
+            update_option('audiopost_db_version', self::DB_VERSION, false);
+        }
+    }
+
+    /**
+     * Columns install() should have created that the table does not have
+     * (all of them when the table is missing).
+     *
+     * @return list<string>
+     */
+    public static function missingColumns(): array
+    {
+        global $wpdb;
+        $table = self::table();
+        $present = [];
+        if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table))) === $table) {
+            // The table name is the site prefix and a constant, not input.
+            $present = $wpdb->get_col('SHOW COLUMNS FROM `' . $table . '`');
+        }
+
+        return array_values(array_diff(self::COLUMNS, $present));
     }
 
     public static function maybeInstall(): void

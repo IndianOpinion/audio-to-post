@@ -20,6 +20,13 @@ project uses [Semantic Versioning](https://semver.org/).
   (status `error_billed`). A site caller can report the same by setting
   `billedTokensIn` and `billedTokensOut` on the `ProviderException` it
   throws. Failures with no reported usage record nothing, as before (#6).
+- Schema upgrades: `audiopost_db_version` is stamped only when every
+  column of the usage table exists. Before, a failed or partial migration
+  (an `ALTER` denied to the database user, a process killed between
+  statements, `dbDelta` skipping a column add) stamped the version anyway,
+  so `maybeInstall()` never retried and the column stayed missing until
+  the option was reset by hand. Now the next load runs the install again
+  until the table is whole (#34).
 
 ## [0.1.0] - 2026-11-19
 
