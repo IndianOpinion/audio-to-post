@@ -94,6 +94,49 @@ final class FakeWpdb
     /** @var list<mixed> */
     public array $lastArgs = [];
     public bool $failInserts = false;
+    /**
+     * Columns of each table dbDelta has created, for SHOW TABLES and SHOW
+     * COLUMNS.
+     *
+     * @var array<string, list<string>>
+     */
+    public array $columns = [];
+    /**
+     * "table.column" entries dbDelta fails to add, as denied or skipped
+     * DDL would.
+     *
+     * @var list<string>
+     */
+    public array $failColumns = [];
+
+    public function esc_like(string $text): string
+    {
+        return addcslashes($text, '_%\\');
+    }
+
+    public function get_var(string $sql): ?string
+    {
+        $this->queries[] = $sql;
+        if (preg_match("/^SHOW TABLES LIKE '(.+)'$/", $sql, $m) === 1) {
+            // Undo prepare()'s addslashes, then the esc_like() escapes.
+            $name = (string) preg_replace('/\\\\(.)/', '$1', stripslashes($m[1]));
+
+            return isset($this->columns[$name]) ? $name : null;
+        }
+
+        return null;
+    }
+
+    /** @return list<string> */
+    public function get_col(string $sql): array
+    {
+        $this->queries[] = $sql;
+        if (preg_match('/^SHOW COLUMNS FROM `(\w+)`$/', $sql, $m) === 1) {
+            return $this->columns[$m[1]] ?? [];
+        }
+
+        return [];
+    }
 
     public function get_charset_collate(): string
     {
@@ -164,6 +207,7 @@ final class FakeWpdb
         }
         if (str_starts_with($sql, 'DROP TABLE')) {
             $this->usage = [];
+            $this->columns = [];
         }
         if (str_contains($sql, "option_name LIKE 'audiopost")) {
             foreach (array_keys(WPStub::$options) as $k) {
@@ -751,8 +795,30 @@ function wp_rand(int $min = 0, int $max = 0): int
 {
     return random_int($min, $max > 0 ? $max : PHP_INT_MAX);
 }
+/**
+ * Records the columns of a CREATE TABLE statement on the fake wpdb,
+ * skipping those listed in $wpdb->failColumns.
+ */
 function dbDelta(string|array $sql): array
 {
+    global $wpdb;
+    foreach ((array) $sql as $one) {
+        if (!$wpdb instanceof FakeWpdb || preg_match('/CREATE TABLE (\w+) \((.*)\)/s', $one, $m) !== 1) {
+            continue;
+        }
+        $table = $m[1];
+        $columns = $wpdb->columns[$table] ?? [];
+        foreach (preg_split('/\R/', $m[2]) ?: [] as $line) {
+            if (preg_match('/^\s*(\w+)\s/', $line, $c) !== 1 || in_array(strtoupper($c[1]), ['PRIMARY', 'KEY', 'UNIQUE', 'INDEX'], true)) {
+                continue;
+            }
+            if (!in_array($c[1], $columns, true) && !in_array($table . '.' . $c[1], $wpdb->failColumns, true)) {
+                $columns[] = $c[1];
+            }
+        }
+        $wpdb->columns[$table] = $columns;
+    }
+
     return [];
 }
 /** @param array<string, mixed> $args */
